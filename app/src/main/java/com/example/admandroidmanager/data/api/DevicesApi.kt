@@ -1,0 +1,40 @@
+package com.example.admandroidmanager.data.api
+
+import kotlinx.serialization.json.JsonObject
+import java.net.URLEncoder
+
+/** The /api/devices endpoints, as in mdm_frontend's api/devices.ts. */
+class DevicesApi(private val client: ApiClient) {
+
+    /**
+     * The first page (the backend's default size, 50) of the devices the caller may see.
+     * [search] matches any part of the device name, ignoring case; blank means no filter,
+     * and devices without a name never match. Root admins can also filter by
+     * [organizationId]: an organization's id, or "none" for unassigned devices.
+     * Everyone else always gets their own organization's devices.
+     */
+    suspend fun list(token: String, search: String? = null, organizationId: String? = null): DevicesResponse {
+        val query = listOfNotNull(
+            search?.trim()?.ifEmpty { null }?.let { "search=" + encode(it) },
+            organizationId?.let { "organizationId=" + encode(it) },
+        ).joinToString("&")
+        return client.get("/api/devices" + if (query.isEmpty()) "" else "?$query", token)
+    }
+
+    /** One device. A 404 means it doesn't exist or belongs to another organization. */
+    suspend fun get(token: String, deviceId: String): Device =
+        client.get<DeviceResponse>(devicePath(deviceId), token).device
+
+    /**
+     * Sends a command; the answer comes once Firebase accepted the push, not when the device ran it.
+     * [message] is for LOCK only: the text the device shows while locked. Blank sends a plain lock.
+     */
+    suspend fun sendCommand(token: String, deviceId: String, type: CommandType, message: String? = null): CommandResponse {
+        val body = CommandRequest(type, JsonObject(emptyMap()), message?.trim()?.ifEmpty { null })
+        return client.post(devicePath(deviceId) + "/commands", token, client.json.encodeToString(body))
+    }
+
+    private fun devicePath(deviceId: String) = "/api/devices/" + encode(deviceId).replace("+", "%20")
+
+    private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
+}

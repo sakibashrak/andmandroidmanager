@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Debug builds may reach a backend on the LAN over plain HTTP
+         (VITE_API_BASE_URL=http://192.168.x.x:3000). Release builds keep
+         Android's default: HTTPS only. -->
+    <application android:usesCleartextTraffic="true" />
+
+</manifest>
