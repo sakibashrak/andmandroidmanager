@@ -18,7 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * One device, as in mdm_frontend's DeviceDetailView.vue, with the Lock and Unlock commands.
+ * One device, as in mdm_frontend's DeviceDetailView.vue, with the Ping, Lock and Unlock commands.
  * The lock screen shares this model with the device screen.
  */
 class DeviceViewModel(
@@ -38,6 +38,7 @@ class DeviceViewModel(
     /** The server answers 404 both for unknown devices and for other organizations' devices. */
     val notFound: Boolean get() = error?.status == 404
 
+    val canPing = user.permissions.pingDevices
     val canLock = user.permissions.lockDevices
     val canUnlock = user.permissions.unlockDevices
 
@@ -74,6 +75,12 @@ class DeviceViewModel(
 
     /** Sends a LOCK with [message] (blank: a plain lock). True once the backend accepted it. */
     suspend fun lock(message: String): Boolean = send(CommandType.LOCK, message)
+
+    /** Tests the path to the device. The device sends no answer and the lock state doesn't change, so nothing to refresh. */
+    fun ping() {
+        val d = device ?: return
+        commands.send(d, CommandType.PING)
+    }
 
     fun unlock() {
         viewModelScope.launch { send(CommandType.UNLOCK, null) }

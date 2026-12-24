@@ -33,8 +33,8 @@ import com.example.admandroidmanager.ui.components.ErrorAlert
 import com.example.admandroidmanager.ui.components.StatusBadge
 
 /**
- * One device: its name and description, the Lock and Unlock buttons the user's policy allows,
- * the lock state and lock screen message, and when the device was added. Lock opens the lock screen ([onLock]).
+ * One device: its name and description, when the device was added (with Check status beside it), the lock state
+ * and lock screen message, then the Lock and Unlock buttons the user's policy allows. Lock opens the lock screen ([onLock]).
  */
 @Composable
 fun DeviceScreen(vm: DeviceViewModel, onLock: () -> Unit) {
@@ -58,8 +58,13 @@ fun DeviceScreen(vm: DeviceViewModel, onLock: () -> Unit) {
                 else -> {
                     vm.error?.let { ErrorAlert(it) } // a refresh failed; the device shown is the last one loaded
                     Header(device)
-                    if (vm.canLock || vm.canUnlock) {
-                        CommandButtons(vm, onLock = onLock, onUnlock = { confirmUnlock = true })
+                    Section("Device added to system") {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(fullTime(device.createdAt), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            if (vm.canPing) {
+                                OutlinedButton(onClick = vm::ping, enabled = !vm.busy) { Text("Check status") }
+                            }
+                        }
                     }
                     val lock = device.lockInfo()
                     lock?.let { LockSection(it) }
@@ -67,7 +72,10 @@ fun DeviceScreen(vm: DeviceViewModel, onLock: () -> Unit) {
                     lock?.message?.let { message ->
                         Section("Lock screen message") { Text(message, style = MaterialTheme.typography.bodyLarge) }
                     }
-                    Section("Device added to system") { Text(fullTime(device.createdAt), style = MaterialTheme.typography.bodyLarge) }
+                    if (vm.canLock || vm.canUnlock) {
+                        HorizontalDivider()
+                        CommandButtons(vm, onLock = onLock, onUnlock = { confirmUnlock = true })
+                    }
                 }
             }
         }
@@ -128,7 +136,7 @@ private fun CommandButtons(vm: DeviceViewModel, onLock: () -> Unit, onUnlock: ()
         if (vm.busy) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                Muted("Sending command…")
+                Muted("Sending request…")
             }
         }
     }

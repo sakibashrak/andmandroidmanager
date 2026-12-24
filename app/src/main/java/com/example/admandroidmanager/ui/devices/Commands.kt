@@ -13,7 +13,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 
 /**
- * Sends Lock and Unlock, like the web's useCommands.ts. App-wide: a command keeps going
+ * Sends Ping, Lock and Unlock, like the web's useCommands.ts. App-wide: a command keeps going
  * when the screen that sent it closes, and its result still shows as a toast.
  */
 class Commands(
@@ -33,13 +33,14 @@ class Commands(
      */
     fun send(device: Device, type: CommandType, message: String? = null): Deferred<Boolean>? {
         if (!inFlight.add(device.deviceId)) return null
+        val name = if (type == CommandType.PING) "Check status" else type.name
         return scope.async {
             try {
                 session.authorized { devicesApi.sendCommand(it, device.deviceId, type, message) }
-                toasts.ok("$type sent to ${device.label}")
+                toasts.ok("$name sent to ${device.label}")
                 true
             } catch (e: ApiException) {
-                toasts.error("$type to ${device.label} failed. ${e.errorInfo(COMMAND_ERRORS).text}")
+                toasts.error("$name to ${device.label} failed. ${e.errorInfo(COMMAND_ERRORS).text}")
                 false
             } finally {
                 inFlight.remove(device.deviceId)
