@@ -49,6 +49,7 @@ import com.example.admandroidmanager.ui.devices.DeviceScreen
 import com.example.admandroidmanager.ui.devices.DeviceViewModel
 import com.example.admandroidmanager.ui.devices.DevicesScreen
 import com.example.admandroidmanager.ui.devices.DevicesViewModel
+import com.example.admandroidmanager.ui.devices.EditDeviceScreen
 import com.example.admandroidmanager.ui.devices.LockScreen
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -66,6 +67,10 @@ data class DeviceRoute(val deviceId: String)
 /** Lock a device with a message, opened from its page. */
 @Serializable
 data class LockRoute(val deviceId: String)
+
+/** Edit a device's name and description, opened from its page. */
+@Serializable
+data class EditDeviceRoute(val deviceId: String)
 
 /**
  * The pages a user may open, like the web header's nav. Hiding a page only
@@ -87,11 +92,12 @@ fun MainShell(app: MdmApp, user: Me) {
     val pages = Page.entries.filter { it.allowed(user.permissions) }
     val entry by nav.currentBackStackEntryAsState()
     val current = pages.firstOrNull { entry?.destination?.hasRoute(it.route::class) == true }
-    // A device's page or its lock screen: the top bar gets a back arrow instead of the menu.
+    // A page opened from another one: the top bar gets a back arrow instead of the menu.
     val subTitle = when {
         current != null -> null
         entry?.destination?.hasRoute<DeviceRoute>() == true -> "Device"
         entry?.destination?.hasRoute<LockRoute>() == true -> "Lock device"
+        entry?.destination?.hasRoute<EditDeviceRoute>() == true -> "Edit device"
         else -> null
     }
     val snackbar = remember { SnackbarHostState() }
@@ -179,12 +185,24 @@ fun MainShell(app: MdmApp, user: Me) {
                 }
                 composable<DeviceRoute> { entry ->
                     val deviceId = entry.toRoute<DeviceRoute>().deviceId
-                    DeviceScreen(deviceViewModel(app, user, entry), onLock = { nav.navigate(LockRoute(deviceId)) })
+                    DeviceScreen(
+                        deviceViewModel(app, user, entry),
+                        onLock = { nav.navigate(LockRoute(deviceId)) },
+                        onEdit = { nav.navigate(EditDeviceRoute(deviceId)) },
+                    )
                 }
                 composable<LockRoute> { entry ->
                     // Shares the device page's model, so the page shows the new lock state when this closes.
                     val parent = remember(entry) { nav.getBackStackEntry<DeviceRoute>() }
                     LockScreen(deviceViewModel(app, user, parent), onDone = { nav.popBackStack<LockRoute>(inclusive = true) })
+                }
+                composable<EditDeviceRoute> { entry ->
+                    // Shares the device page's model, so the page shows the saved text when this closes.
+                    val parent = remember(entry) { nav.getBackStackEntry<DeviceRoute>() }
+                    EditDeviceScreen(
+                        deviceViewModel(app, user, parent),
+                        onDone = { nav.popBackStack<EditDeviceRoute>(inclusive = true) },
+                    )
                 }
                 composable<AccountRoute> { AccountScreen(user) }
             }
@@ -197,7 +215,7 @@ fun MainShell(app: MdmApp, user: Me) {
 private fun deviceViewModel(app: MdmApp, user: Me, owner: NavBackStackEntry): DeviceViewModel =
     viewModel(viewModelStoreOwner = owner) {
         DeviceViewModel(
-            app.session, app.devicesApi, app.commands, user,
+            app.session, app.devicesApi, app.commands, app.toasts, user,
             owner.toRoute<DeviceRoute>().deviceId,
         )
     }

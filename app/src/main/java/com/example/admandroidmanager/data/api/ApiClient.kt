@@ -38,6 +38,9 @@ class ApiClient(
     suspend inline fun <reified T> post(path: String, token: String?, body: String? = null): T =
         send(path, token, serializer(), "POST", body)
 
+    suspend inline fun <reified T> patch(path: String, token: String?, body: String): T =
+        send(path, token, serializer(), "PATCH", body)
+
     suspend fun <T> send(
         path: String,
         token: String?,

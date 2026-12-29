@@ -33,11 +33,12 @@ import com.example.admandroidmanager.ui.components.ErrorAlert
 import com.example.admandroidmanager.ui.components.StatusBadge
 
 /**
- * One device: its name and description, when the device was added (with Check status beside it), the lock state
- * and lock screen message, then the Lock and Unlock buttons the user's policy allows. Lock opens the lock screen ([onLock]).
+ * One device: its name and description (with Edit beside them for admins, [onEdit]), when the device was added
+ * (with Check status beside it), how the last status check went, the lock state and lock screen message, then the
+ * Lock and Unlock buttons the user's policy allows. Lock opens the lock screen ([onLock]).
  */
 @Composable
-fun DeviceScreen(vm: DeviceViewModel, onLock: () -> Unit) {
+fun DeviceScreen(vm: DeviceViewModel, onLock: () -> Unit, onEdit: () -> Unit) {
     var confirmUnlock by rememberSaveable { mutableStateOf(false) }
     val device = vm.device
 
@@ -57,7 +58,7 @@ fun DeviceScreen(vm: DeviceViewModel, onLock: () -> Unit) {
                 }
                 else -> {
                     vm.error?.let { ErrorAlert(it) } // a refresh failed; the device shown is the last one loaded
-                    Header(device)
+                    Header(device, onEdit = if (vm.canEdit) onEdit else null)
                     Section("Device added to system") {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(fullTime(device.createdAt), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -66,6 +67,7 @@ fun DeviceScreen(vm: DeviceViewModel, onLock: () -> Unit) {
                             }
                         }
                     }
+                    device.pingInfo()?.let { PingSection(it) }
                     val lock = device.lockInfo()
                     lock?.let { LockSection(it) }
                     // What a lock asked the device to show; an unlock replaces it, so it's gone then.
@@ -104,12 +106,15 @@ private fun NotFound(vm: DeviceViewModel) {
 }
 
 @Composable
-private fun Header(device: Device) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(device.label, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-        device.description?.trim()?.ifEmpty { null }?.let {
-            Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Header(device: Device, onEdit: (() -> Unit)?) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(device.label, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+            device.description?.trim()?.ifEmpty { null }?.let {
+                Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
+        if (onEdit != null) OutlinedButton(onClick = onEdit) { Text("Edit") }
     }
 }
 
@@ -139,6 +144,16 @@ private fun CommandButtons(vm: DeviceViewModel, onLock: () -> Unit, onUnlock: ()
                 Muted("Sending request…")
             }
         }
+    }
+}
+
+/** The latest status check: its badge, and when its latest step happened. */
+@Composable
+private fun PingSection(info: PingInfo) {
+    Section("Last status check") {
+        val (label, tone) = info.badge()
+        StatusBadge(label, tone)
+        info.time?.let { Muted(fullTime(it)) }
     }
 }
 

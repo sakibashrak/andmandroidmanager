@@ -13,18 +13,21 @@ import com.example.admandroidmanager.data.api.ErrorInfo
 import com.example.admandroidmanager.data.api.Me
 import com.example.admandroidmanager.data.api.errorInfo
 import com.example.admandroidmanager.data.session.SessionRepository
+import com.example.admandroidmanager.ui.components.Toasts
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * One device, as in mdm_frontend's DeviceDetailView.vue, with the Ping, Lock and Unlock commands.
- * The lock screen shares this model with the device screen.
+ * The lock and edit screens share this model with the device screen.
  */
 class DeviceViewModel(
     private val session: SessionRepository,
     private val devicesApi: DevicesApi,
     private val commands: Commands,
+    private val toasts: Toasts,
     user: Me,
     val deviceId: String,
 ) : ViewModel() {
@@ -41,6 +44,12 @@ class DeviceViewModel(
     val canPing = user.permissions.pingDevices
     val canLock = user.permissions.lockDevices
     val canUnlock = user.permissions.unlockDevices
+    /** Name and description: root admins, and org admins for their organization's devices. */
+    val canEdit = user.permissions.manageUsers
+
+    /** An edit is being saved. */
+    var saving by mutableStateOf(false)
+        private set
 
     /** A command to this device is on its way. */
     val busy: Boolean get() = commands.isBusy(deviceId)
@@ -73,13 +82,41 @@ class DeviceViewModel(
         }
     }
 
+    /** Saves the edited fields. True once the backend stored all of them; a toast tells the result either way. */
+    suspend fun save(name: String, description: String): Boolean {
+        val d = device ?: return false
+        if (saving) return false
+        val changes = d.changes(name, description)
+        if (changes.isEmpty()) return true
+        saving = true
+        // In this model's scope, so the save finishes and reports even if the edit screen closes first.
+        return viewModelScope.async {
+            try {
+                val saved = session.authorized { devicesApi.update(it, deviceId, changes) }
+                seq++ // a refresh still on its way may carry the old values
+                loading = false
+                device = saved
+                error = null
+                // A backend that can't rename devices ignores the name and still answers 200.
+                val nameOk = "name" !in changes || "name" !in saved.changes(name, description)
+                if (nameOk) toasts.ok("Saved ${saved.label}")
+                else toasts.error("The name wasn't changed: the server doesn't support renaming devices yet.")
+                nameOk
+            } catch (e: ApiException) {
+                toasts.error("Couldn't save ${d.label}. ${e.errorInfo(SAVE_ERRORS).text}")
+                false
+            } finally {
+                saving = false
+            }
+        }.await()
+    }
+
     /** Sends a LOCK with [message] (blank: a plain lock). True once the backend accepted it. */
     suspend fun lock(message: String): Boolean = send(CommandType.LOCK, message)
 
-    /** Tests the path to the device. The device sends no answer and the lock state doesn't change, so nothing to refresh. */
+    /** Tests the path to the device, which acknowledges it like any command. */
     fun ping() {
-        val d = device ?: return
-        commands.send(d, CommandType.PING)
+        viewModelScope.launch { send(CommandType.PING, null) }
     }
 
     fun unlock() {
@@ -89,7 +126,7 @@ class DeviceViewModel(
     private suspend fun send(type: CommandType, message: String?): Boolean {
         val d = device ?: return false
         val sent = commands.send(d, type, message)?.await() ?: return false
-        // Show the new lock state now, and again shortly after: the device's acknowledgement
+        // Show the new lock or ping state now, and again shortly after: the device's acknowledgement
         // usually arrives within a few seconds.
         refresh()
         ackRefresh?.cancel()
@@ -102,5 +139,9 @@ class DeviceViewModel(
 
     private companion object {
         const val ACK_REFRESH_MS = 3_000L
+        val SAVE_ERRORS = mapOf(
+            403 to "You don't have permission to edit this device.",
+            404 to "Device no longer exists.",
+        )
     }
 }

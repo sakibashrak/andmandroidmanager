@@ -78,6 +78,21 @@ class DevicesApiTest {
     }
 
     @Test
+    fun `update sends only the given fields, and null to clear one`() = runBlocking {
+        repeat(2) { server.enqueue(MockResponse(body = """{"device":{"deviceId":"d1","name":"Lobby"}}""")) }
+
+        val device = api.update("tok", "d1", mapOf("name" to "Lobby"))
+        api.update("tok", "d1", mapOf("description" to null))
+
+        val rename = server.takeRequest()
+        assertEquals("PATCH", rename.method)
+        assertEquals("/api/devices/d1", rename.target)
+        assertEquals("""{"name":"Lobby"}""", rename.body?.utf8())
+        assertEquals("""{"description":null}""", server.takeRequest().body?.utf8())
+        assertEquals("Lobby", device.name)
+    }
+
+    @Test
     fun `lock sends its trimmed message, unlock and blank messages send none`() = runBlocking {
         val sent = """{"dispatched":true,"command":{"commandId":"c1","deviceId":"d1","type":"LOCK","payload":{}}}"""
         repeat(3) { server.enqueue(MockResponse(code = 201, body = sent)) }

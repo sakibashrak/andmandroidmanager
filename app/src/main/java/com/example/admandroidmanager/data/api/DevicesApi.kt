@@ -1,6 +1,7 @@
 package com.example.admandroidmanager.data.api
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.net.URLEncoder
 
 /** The /api/devices endpoints, as in mdm_frontend's api/devices.ts. */
@@ -24,6 +25,15 @@ class DevicesApi(private val client: ApiClient) {
     /** One device. A 404 means it doesn't exist or belongs to another organization. */
     suspend fun get(token: String, deviceId: String): Device =
         client.get<DeviceResponse>(devicePath(deviceId), token).device
+
+    /**
+     * Changes only the fields in [patch] ("name", "description"); null clears one. Root or org admin.
+     * The server ignores fields it doesn't know and still answers 200, so check the returned device.
+     */
+    suspend fun update(token: String, deviceId: String, patch: Map<String, String?>): Device {
+        val body = JsonObject(patch.mapValues { (_, value) -> JsonPrimitive(value) }) // keeps nulls, unlike client.json
+        return client.patch<DeviceResponse>(devicePath(deviceId), token, body.toString()).device
+    }
 
     /**
      * Sends a command; the answer comes once Firebase accepted the push, not when the device ran it.

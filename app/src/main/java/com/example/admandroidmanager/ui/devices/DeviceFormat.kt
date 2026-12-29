@@ -56,10 +56,20 @@ private fun parseTime(iso: String): Instant? = try {
     null
 }
 
-// The steps every lock or unlock goes through, in order, as `statusArr` states.
+/**
+ * What an edit changes, as the PATCH fields to send: empty when nothing did. Spaces at the ends
+ * don't count, and blank text clears the field (null).
+ */
+fun Device.changes(name: String, description: String): Map<String, String?> = buildMap {
+    if (name.trim() != this@changes.name.orEmpty().trim()) put("name", name.trim().ifEmpty { null })
+    if (description.trim() != this@changes.description.orEmpty().trim()) put("description", description.trim().ifEmpty { null })
+}
+
+// The steps every command goes through, in order, as `statusArr` states.
 private const val RECEIVED_STEP = "cmd_received_to_backend"
 private const val SENT_STEP = "cmd_send_to_android_device"
 private const val ACK_STEP = "android_device_ack_to_server"
+private const val FAILED_STEP = "cmd_send_failed" // instead of SENT_STEP, when Firebase refused the push
 
 /** The latest lock or unlock sent to a device, from `telemetry.lockStateObj`. */
 data class LockInfo(
@@ -82,10 +92,7 @@ fun Device.lockInfo(): LockInfo? {
         state.startsWith("lock") -> true
         else -> return null
     }
-    val steps = (obj["statusArr"] as? JsonArray).orEmpty()
-        .mapNotNull { (it as? JsonObject)?.get("state").string() }
-        .toSet()
-    return LockInfo(locked, obj["message"].string()?.takeIf { it.isNotBlank() }, steps)
+    return LockInfo(locked, obj["message"].string()?.takeIf { it.isNotBlank() }, obj.statuses("state").toSet())
 }
 
 /**
@@ -106,5 +113,33 @@ fun LockInfo.badge(): Pair<String, Tone> {
     }
     return label to tone
 }
+
+/** The latest "Check status" (PING) sent to a device, from `telemetry.pingStateObj`. */
+data class PingInfo(
+    /** The `statusArr` states reached so far. */
+    val steps: Set<String>,
+    /** When the latest step happened, as an ISO time. */
+    val time: String?,
+)
+
+/** Null when the device was never pinged, or the backend is too old to keep track of pings. */
+fun Device.pingInfo(): PingInfo? {
+    val obj = telemetry["pingStateObj"] as? JsonObject ?: return null
+    // The server writes every time in the same UTC format, so the greatest text is the latest.
+    return PingInfo(obj.statuses("state").toSet(), obj.statuses("time").maxOrNull())
+}
+
+/** The status check badge's label and colour, coloured like the lock badge while it waits. */
+fun PingInfo.badge(): Pair<String, Tone> = when {
+    ACK_STEP in steps -> "Device answered" to Tone.Ok
+    FAILED_STEP in steps -> "Couldn't be sent" to Tone.Err
+    SENT_STEP in steps -> "Waiting for the device" to Tone.Warn
+    RECEIVED_STEP in steps -> "Waiting for the device" to Tone.Info
+    else -> "Waiting for the device" to Tone.Neutral
+}
+
+/** The [key] texts of a command state's `statusArr`; anything malformed is dropped. */
+private fun JsonObject.statuses(key: String): List<String> =
+    (this["statusArr"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.get(key).string() }
 
 private fun JsonElement?.string(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content

@@ -113,6 +113,42 @@ class DeviceFormatTest {
         assertNull(info.message)
     }
 
+    @Test
+    fun `a ping goes from waiting to answered, with the time of its latest step`() {
+        val received = """{"time":"2026-12-29T09:30:00.000Z","state":"cmd_received_to_backend"}"""
+        val sent = """{"time":"2026-12-29T09:30:00.412Z","state":"cmd_send_to_android_device"}"""
+        val failed = """{"time":"2026-12-29T09:30:00.412Z","state":"cmd_send_failed"}"""
+        val ack = """{"time":"2026-12-29T09:30:01.950Z","state":"android_device_ack_to_server"}"""
+        fun ping(vararg steps: String) =
+            device("""{"pingStateObj":{"commandId":"c1","statusArr":[${steps.joinToString()}]}}""").pingInfo()!!
+
+        assertEquals("Waiting for the device" to Tone.Info, ping(received).badge())
+        assertEquals("Waiting for the device" to Tone.Warn, ping(received, sent).badge())
+        assertEquals("Couldn't be sent" to Tone.Err, ping(received, failed).badge())
+        assertEquals("Device answered" to Tone.Ok, ping(received, sent, ack).badge())
+        // A quick phone's ack can be stored before the "sent" step.
+        assertEquals("Device answered" to Tone.Ok, ping(received, ack, sent).badge())
+        assertEquals("2026-12-29T09:30:01.950Z", ping(received, ack, sent).time)
+    }
+
+    @Test
+    fun `ping and lock state are separate, and junk is ignored`() {
+        assertNull(device("""{"lockStateObj":{"state":"lock"}}""").pingInfo())
+        assertNull(device("""{"pingStateObj":{"statusArr":[]}}""").lockInfo())
+        assertNull(device("""{"pingStateObj":"yes"}""").pingInfo())
+        assertEquals(PingInfo(emptySet(), null), device("""{"pingStateObj":{"statusArr":[1,{"state":7,"time":null}]}}""").pingInfo())
+    }
+
+    @Test
+    fun `an edit sends only what changed, blank clears a field`() {
+        val d = Device(deviceId = "d1", name = "Pixel", description = "Front desk")
+        assertEquals(emptyMap<String, String?>(), d.changes(" Pixel ", "Front desk\n"))
+        assertEquals(mapOf("name" to "Lobby"), d.changes(" Lobby ", "Front desk"))
+        assertEquals(mapOf("description" to null), d.changes("Pixel", "  "))
+        assertEquals(mapOf("name" to null, "description" to "Till 2"), d.changes("", "Till 2"))
+        assertEquals(emptyMap<String, String?>(), Device(deviceId = "d2").changes("", " "))
+    }
+
     private fun device(telemetry: String) =
         Device(deviceId = "d1", telemetry = Json.parseToJsonElement(telemetry) as JsonObject)
 }
