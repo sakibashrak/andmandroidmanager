@@ -9,6 +9,7 @@ import com.example.admandroidmanager.data.api.ApiException
 import com.example.admandroidmanager.data.api.CommandType
 import com.example.admandroidmanager.data.api.Device
 import com.example.admandroidmanager.data.api.DevicesApi
+import com.example.admandroidmanager.data.api.LockOptions
 import com.example.admandroidmanager.data.api.ErrorInfo
 import com.example.admandroidmanager.data.api.Me
 import com.example.admandroidmanager.data.api.errorInfo
@@ -111,21 +112,21 @@ class DeviceViewModel(
         }.await()
     }
 
-    /** Sends a LOCK with [message] (blank: a plain lock). True once the backend accepted it. */
-    suspend fun lock(message: String): Boolean = send(CommandType.LOCK, message)
+    /** Sends a LOCK with its message and warning tone. True once the backend accepted it. */
+    suspend fun lock(options: LockOptions): Boolean = send(CommandType.LOCK, options)
 
     /** Tests the path to the device, which acknowledges it like any command. */
     fun ping() {
-        viewModelScope.launch { send(CommandType.PING, null) }
+        viewModelScope.launch { send(CommandType.PING) }
     }
 
     fun unlock() {
-        viewModelScope.launch { send(CommandType.UNLOCK, null) }
+        viewModelScope.launch { send(CommandType.UNLOCK) }
     }
 
-    private suspend fun send(type: CommandType, message: String?): Boolean {
+    private suspend fun send(type: CommandType, lock: LockOptions? = null): Boolean {
         val d = device ?: return false
-        val sent = commands.send(d, type, message)?.await() ?: return false
+        val sent = commands.send(d, type, lock)?.await() ?: return false
         // Show the new lock or ping state now, and again shortly after: the device's acknowledgement
         // usually arrives within a few seconds.
         refresh()

@@ -1,5 +1,6 @@
 package com.example.admandroidmanager.data.api
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -128,9 +129,21 @@ data class OrganizationsResponse(val organizations: List<Organization>)
 @Serializable
 internal data class LoginRequest(val email: String, val password: String)
 
-/** [message]: LOCK only, shown on the device while locked. Left out when null. */
+/**
+ * What a LOCK carries: the [message] shown on the device while locked (blank: none), and the code of
+ * the warning tone it plays until unlocked (null: it locks silently).
+ */
+data class LockOptions(val message: String, val toneCode: String?)
+
+/** All but [type] and [payload] are for LOCK only, and left out when null. */
 @Serializable
-internal data class CommandRequest(val type: CommandType, val payload: JsonObject, val message: String? = null)
+internal data class CommandRequest(
+    val type: CommandType,
+    val payload: JsonObject,
+    val message: String? = null,
+    @SerialName("wrntn_key") val toneCode: String? = null,
+    @SerialName("pywrtn") val playTone: Boolean? = null,
+)
 
 /** Body of every error response, e.g. {"error":"error","code":"EW9L8"}. */
 @Serializable

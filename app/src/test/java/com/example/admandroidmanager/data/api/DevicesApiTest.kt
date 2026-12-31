@@ -93,20 +93,20 @@ class DevicesApiTest {
     }
 
     @Test
-    fun `lock sends its trimmed message, unlock and blank messages send none`() = runBlocking {
+    fun `lock sends its trimmed message and warning tone, unlock sends neither`() = runBlocking {
         val sent = """{"dispatched":true,"command":{"commandId":"c1","deviceId":"d1","type":"LOCK","payload":{}}}"""
         repeat(3) { server.enqueue(MockResponse(code = 201, body = sent)) }
 
-        val res = api.sendCommand("tok", "d1", CommandType.LOCK, "  Return to IT  ")
+        val res = api.sendCommand("tok", "d1", CommandType.LOCK, LockOptions("  Return to IT  ", toneCode = "UwchYm48"))
         api.sendCommand("tok", "d1", CommandType.UNLOCK)
-        api.sendCommand("tok", "d1", CommandType.LOCK, "   ")
+        api.sendCommand("tok", "d1", CommandType.LOCK, LockOptions("   ", toneCode = null))
 
         val lock = server.takeRequest()
         assertEquals("POST", lock.method)
         assertEquals("/api/devices/d1/commands", lock.target)
-        assertEquals("""{"type":"LOCK","payload":{},"message":"Return to IT"}""", lock.body?.utf8())
+        assertEquals("""{"type":"LOCK","payload":{},"message":"Return to IT","wrntn_key":"UwchYm48","pywrtn":true}""", lock.body?.utf8())
         assertEquals("""{"type":"UNLOCK","payload":{}}""", server.takeRequest().body?.utf8())
-        assertEquals("""{"type":"LOCK","payload":{}}""", server.takeRequest().body?.utf8())
+        assertEquals("""{"type":"LOCK","payload":{},"pywrtn":false}""", server.takeRequest().body?.utf8())
         assertEquals("c1", res.command?.commandId)
         assertEquals(true, res.dispatched)
     }

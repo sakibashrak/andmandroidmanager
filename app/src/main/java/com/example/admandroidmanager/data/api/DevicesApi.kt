@@ -37,10 +37,17 @@ class DevicesApi(private val client: ApiClient) {
 
     /**
      * Sends a command; the answer comes once Firebase accepted the push, not when the device ran it.
-     * [message] is for LOCK only: the text the device shows while locked. Blank sends a plain lock.
+     * [lock] is for LOCK only: its message and warning tone.
      */
-    suspend fun sendCommand(token: String, deviceId: String, type: CommandType, message: String? = null): CommandResponse {
-        val body = CommandRequest(type, JsonObject(emptyMap()), message?.trim()?.ifEmpty { null })
+    suspend fun sendCommand(token: String, deviceId: String, type: CommandType, lock: LockOptions? = null): CommandResponse {
+        val body = CommandRequest(
+            type,
+            JsonObject(emptyMap()),
+            message = lock?.message?.trim()?.ifEmpty { null },
+            toneCode = lock?.toneCode,
+            // Always said for a lock: without it the phone would play its default tone.
+            playTone = lock?.let { it.toneCode != null },
+        )
         return client.post(devicePath(deviceId) + "/commands", token, client.json.encodeToString(body))
     }
 

@@ -5,6 +5,7 @@ import com.example.admandroidmanager.data.api.ApiException
 import com.example.admandroidmanager.data.api.CommandType
 import com.example.admandroidmanager.data.api.Device
 import com.example.admandroidmanager.data.api.DevicesApi
+import com.example.admandroidmanager.data.api.LockOptions
 import com.example.admandroidmanager.data.api.errorInfo
 import com.example.admandroidmanager.data.session.SessionRepository
 import com.example.admandroidmanager.ui.components.Toasts
@@ -28,15 +29,15 @@ class Commands(
     fun isBusy(deviceId: String): Boolean = deviceId in inFlight
 
     /**
-     * Sends [type] to [device]. The result is true once Firebase accepted the push
+     * Sends [type] to [device], with [lock] for a LOCK. The result is true once Firebase accepted the push
      * (not that the phone acted on it). Null when that device already has a command on its way.
      */
-    fun send(device: Device, type: CommandType, message: String? = null): Deferred<Boolean>? {
+    fun send(device: Device, type: CommandType, lock: LockOptions? = null): Deferred<Boolean>? {
         if (!inFlight.add(device.deviceId)) return null
         val name = if (type == CommandType.PING) "Check status" else type.name
         return scope.async {
             try {
-                session.authorized { devicesApi.sendCommand(it, device.deviceId, type, message) }
+                session.authorized { devicesApi.sendCommand(it, device.deviceId, type, lock) }
                 toasts.ok("$name sent to ${device.label}")
                 true
             } catch (e: ApiException) {

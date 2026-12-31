@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -16,21 +17,29 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.example.admandroidmanager.data.DEFAULT_TONE_CODE
+import com.example.admandroidmanager.data.api.LockOptions
+import com.example.admandroidmanager.data.loadWarningTones
+import com.example.admandroidmanager.ui.components.Dropdown
 import kotlinx.coroutines.launch
 
 private const val DEFAULT_MESSAGE = "Your device has been locked by your administrator."
@@ -38,12 +47,16 @@ private const val MAX_LENGTH = 500 // the server's limit
 
 /**
  * Lock one device, like the web's LockDialog.vue: its name, then the message the device shows
- * while locked. [onDone] runs once the backend accepted the lock; on failure the screen stays,
- * with the message kept, and a toast says what went wrong.
+ * while locked, then whether it plays a warning tone and which one. [onDone] runs once the backend
+ * accepted the lock; on failure the screen stays, with the choices kept, and a toast says what went wrong.
  */
 @Composable
 fun LockScreen(vm: DeviceViewModel, onDone: () -> Unit) {
     var message by rememberSaveable { mutableStateOf(DEFAULT_MESSAGE) }
+    var playTone by rememberSaveable { mutableStateOf(true) }
+    var toneCode by rememberSaveable { mutableStateOf(DEFAULT_TONE_CODE) }
+    val context = LocalContext.current
+    val toneOptions = remember { context.loadWarningTones().map { it.code to it.label } }
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val device = vm.device
@@ -85,6 +98,27 @@ fun LockScreen(vm: DeviceViewModel, onDone: () -> Unit) {
         )
 
         Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(playTone, enabled = !vm.busy, role = Role.Switch, onValueChange = { playTone = it }),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Play warning tone", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    if (playTone) "Plays on the device until it is unlocked." else "Off: the device locks silently.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = playTone, onCheckedChange = null, enabled = !vm.busy)
+        }
+        if (playTone) {
+            Dropdown("Warning tone", toneCode, toneOptions, onSelect = { toneCode = it }, enabled = !vm.busy)
+        }
+
+        Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
@@ -93,7 +127,8 @@ fun LockScreen(vm: DeviceViewModel, onDone: () -> Unit) {
             Button(
                 onClick = {
                     focusManager.clearFocus() // close the keyboard so the result toast is visible
-                    scope.launch { if (vm.lock(message)) onDone() }
+                    val options = LockOptions(message, toneCode.takeIf { playTone })
+                    scope.launch { if (vm.lock(options)) onDone() }
                 },
                 enabled = !vm.busy,
                 colors = ButtonDefaults.buttonColors(
